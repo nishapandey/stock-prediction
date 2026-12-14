@@ -28,7 +28,7 @@ const Login = () => {
       navigate('/dashboard') 
       
     }catch(err){
-      setError(err.response.data.detail)
+      setError(err.response?.data?.detail || 'Login failed. Is the API running?')
     }finally{
       setLoading(false)
     } 

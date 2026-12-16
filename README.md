@@ -6,6 +6,12 @@ A full-stack web application that predicts tomorrow's stock price using deep lea
 
 This application combines an **LSTM neural network** trained on 10 years of historical data with **market sentiment signals** to generate more informed stock price predictions. Rather than relying solely on historical patterns, the system adjusts predictions based on current market conditions.
 
+## Screenshot
+
+Dashboard output for **AMD** (sentiment-adjusted LSTM prediction, market signals, charts, and model evaluation):
+
+![AMD prediction dashboard](amd-entire-output.png)
+
 ## Features
 
 - **LSTM-Based Predictions** - Uses the previous 100 days of prices to predict the next day's closing price

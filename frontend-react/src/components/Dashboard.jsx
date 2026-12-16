@@ -32,6 +32,8 @@ import { faSpinner } from '@fortawesome/free-solid-svg-icons'
   const [todayPrice, setTodayPrice] = useState()
   const [summary, setSummary] = useState([])
   const [sentiment, setSentiment] = useState(null)
+  const [predictionDate, setPredictionDate] = useState('')
+  const [todayDate, setTodayDate] = useState('')
 
   useEffect(()=>{
       const fetchProtectedData = async () =>{
@@ -64,6 +66,8 @@ import { faSpinner } from '@fortawesome/free-solid-svg-icons'
           setTodayPrice(response.data.today_price)
           setSummary(response.data.prediction_summary || [])
           setSentiment(response.data.sentiment || null)
+          setPredictionDate(response.data.prediction_date || '')
+          setTodayDate(response.data.today_date || '')
           // Set plots
           if(response.data.error){
               setError(response.data.error)
@@ -99,17 +103,23 @@ return (
                   <div className="card bg-dark text-light mb-4">
                       <div className="card-body text-center">
                           <h3 className="card-title">Tomorrow's Predicted Price</h3>
+                          {predictionDate && (
+                              <p className="text-info small mb-1">{predictionDate} EST</p>
+                          )}
                           <p className="text-muted small mb-1">Sentiment-Adjusted Prediction</p>
                           <h1 className={`display-4 ${tomorrowPrice > todayPrice ? 'text-success' : 'text-danger'}`}>
                               ${tomorrowPrice}
                           </h1>
-                          <p className="mb-2">
+                          <p className="mb-0">
                               Today's Price: <strong>${todayPrice}</strong>
                               <span className={`ms-2 ${tomorrowPrice > todayPrice ? 'text-success' : 'text-danger'}`}>
                                   ({tomorrowPrice > todayPrice ? '▲' : '▼'} 
                                   {Math.abs(((tomorrowPrice - todayPrice) / todayPrice) * 100).toFixed(2)}%)
                               </span>
                           </p>
+                          {todayDate && (
+                              <p className="text-info small mb-2">{todayDate} EST</p>
+                          )}
                           
                           {/* Sentiment Adjustment Breakdown */}
                           {basePrediction && (

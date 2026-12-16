@@ -1,4 +1,6 @@
 import os
+from datetime import timedelta
+from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -14,6 +16,8 @@ from keras.models import load_model
 from .serializers import StockPredictionSerializer
 from .utils import save_plot
 from .sentiment import get_sentiment_summary
+
+EST = ZoneInfo('America/New_York')
 
 # Configure yfinance cache to a writable location
 cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.yf_cache')
@@ -182,6 +186,16 @@ class StockPredictionAPIView(APIView):
 
                 # Get today's closing price for comparison
                 today_price = df['Close'].iloc[-1]
+
+                # Last close and next day, in US Eastern time
+                last_ts = df.index[-1].to_pydatetime()
+                if last_ts.tzinfo is None:
+                    last_ts = last_ts.replace(tzinfo=EST)
+                else:
+                    last_ts = last_ts.astimezone(EST)
+                today_date = last_ts.date().strftime('%A, %B %d, %Y').replace(' 0', ' ')
+                prediction_day = (last_ts + timedelta(days=1)).date()
+                prediction_date = prediction_day.strftime('%A, %B %d, %Y').replace(' 0', ' ')
                 
                 # Get sentiment analysis BEFORE prediction to use in adjustment
                 sentiment_data = get_sentiment_summary(
@@ -378,6 +392,8 @@ class StockPredictionAPIView(APIView):
                     'base_prediction': round(float(base_prediction), 2),
                     'sentiment_adjustment_pct': round(adjustment_pct, 2),
                     'today_price': round(float(today_price), 2),
+                    'today_date': today_date,
+                    'prediction_date': prediction_date,
                     'prediction_summary': summary_points,
                     'sentiment': sentiment_data
                 })

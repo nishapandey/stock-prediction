@@ -185,7 +185,7 @@ return (
                               {/* Fear & Greed */}
                               {sentiment.fear_greed && (
                                   <div className="col-md-4 text-center mb-3">
-                                      <h6>Fear & Greed Index</h6>
+                                      <h6>Stock Fear & Greed</h6>
                                       <span className={`fs-4 ${
                                           sentiment.fear_greed.value > 60 ? 'text-success' : 
                                           sentiment.fear_greed.value < 40 ? 'text-danger' : 'text-warning'
@@ -193,6 +193,7 @@ return (
                                           {sentiment.fear_greed.value}
                                       </span>
                                       <p className="mt-2 mb-0 small">{sentiment.fear_greed.classification}</p>
+                                      <p className="mb-0 small text-muted">CNN (US stocks)</p>
                                   </div>
                               )}
                           </div>
@@ -213,35 +214,72 @@ return (
                               </div>
                           )}
                           
-                          {/* News Headlines */}
-                          {sentiment.news_headlines && sentiment.news_headlines.length > 0 && (
-                              <div className="mt-3 pt-3 border-top border-secondary">
-                                  <h6>Recent News Sentiment 
-                                      {sentiment.news_sentiment !== null && (
-                                          <span className={`ms-2 badge ${
-                                              sentiment.news_sentiment > 0.1 ? 'bg-success' : 
-                                              sentiment.news_sentiment < -0.1 ? 'bg-danger' : 'bg-warning'
-                                          }`}>
-                                              {sentiment.news_sentiment > 0 ? '+' : ''}{sentiment.news_sentiment}
-                                          </span>
-                                      )}
-                                  </h6>
-                                  <ul className="list-unstyled mb-0 small">
-                                      {sentiment.news_headlines.slice(0, 3).map((news, idx) => (
-                                          <li key={idx} className="mb-1">
-                                              <span className={
-                                                  news.sentiment === 'positive' ? 'text-success' :
-                                                  news.sentiment === 'negative' ? 'text-danger' : 'text-muted'
-                                              }>
-                                                  {news.sentiment === 'positive' ? '📈' : 
-                                                   news.sentiment === 'negative' ? '📉' : '•'}
-                                              </span>
-                                              {' '}{news.title}
-                                          </li>
-                                      ))}
-                                  </ul>
-                              </div>
-                          )}
+                          {/* News drivers: what is causing bullish / bearish sentiment */}
+                          <div className="mt-3 pt-3 border-top border-secondary">
+                              <h6 className="mb-3">What's in the news
+                                  {sentiment.news_sentiment !== null && sentiment.news_sentiment !== undefined && (
+                                      <span className={`ms-2 badge ${
+                                          sentiment.news_sentiment > 0.1 ? 'bg-success' :
+                                          sentiment.news_sentiment < -0.1 ? 'bg-danger' : 'bg-warning'
+                                      }`}>
+                                          {sentiment.news_sentiment > 0 ? '+' : ''}{sentiment.news_sentiment}
+                                      </span>
+                                  )}
+                              </h6>
+                              {(!sentiment.bullish_news?.length && !sentiment.bearish_news?.length && !sentiment.news_headlines?.length) ? (
+                                  <p className="small text-muted mb-0">
+                                      No news headlines available right now (Yahoo Finance may be down). Technical signals above still apply.
+                                  </p>
+                              ) : (
+                                  <div className="row">
+                                      <div className="col-md-6 mb-3">
+                                          <h6 className="text-success">Bullish drivers</h6>
+                                          {(sentiment.bullish_news?.length ? sentiment.bullish_news : []).length === 0 ? (
+                                              <p className="small text-muted mb-0">No clearly bullish headlines.</p>
+                                          ) : (
+                                              <ul className="list-unstyled mb-0 small">
+                                                  {(sentiment.bullish_news || []).slice(0, 4).map((news, idx) => (
+                                                      <li key={`bull-${idx}`} className="mb-3">
+                                                          <div className="text-success fw-semibold">
+                                                              {news.link ? (
+                                                                  <a href={news.link} target="_blank" rel="noreferrer" className="text-success">
+                                                                      {news.title}
+                                                                  </a>
+                                                              ) : news.title}
+                                                          </div>
+                                                          <div className="text-light opacity-75">{news.reason}</div>
+                                                          {news.publisher && <div className="text-muted">{news.publisher}</div>}
+                                                      </li>
+                                                  ))}
+                                              </ul>
+                                          )}
+                                      </div>
+                                      <div className="col-md-6 mb-3">
+                                          <h6 className="text-danger">Bearish drivers</h6>
+                                          {(sentiment.bearish_news?.length ? sentiment.bearish_news : []).length === 0 ? (
+                                              <p className="small text-muted mb-0">No clearly bearish headlines.</p>
+                                          ) : (
+                                              <ul className="list-unstyled mb-0 small">
+                                                  {(sentiment.bearish_news || []).slice(0, 4).map((news, idx) => (
+                                                      <li key={`bear-${idx}`} className="mb-3">
+                                                          <div className="text-danger fw-semibold">
+                                                              {news.link ? (
+                                                                  <a href={news.link} target="_blank" rel="noreferrer" className="text-danger">
+                                                                      {news.title}
+                                                                  </a>
+                                                              ) : news.title}
+                                                          </div>
+                                                          <div className="text-light opacity-75">{news.reason}</div>
+                                                          {news.publisher && <div className="text-muted">{news.publisher}</div>}
+                                                      </li>
+                                                  ))}
+                                              </ul>
+                                          )}
+                                      </div>
+                                  </div>
+                              )}
+                          </div>
+                          <hr className="mt-4 mb-0" style={{ border: 'none', borderTop: '1px solid rgba(255,255,255,0.45)', opacity: 1 }} />
                       </div>
                   </div>
               )}

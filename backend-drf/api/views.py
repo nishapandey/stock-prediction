@@ -374,10 +374,19 @@ class StockPredictionAPIView(APIView):
                         summary_points.append(f"News sentiment is negative ({news_score}) - bearish media coverage.")
                     else:
                         summary_points.append(f"News sentiment is neutral ({news_score}).")
+
+                    for item in (sentiment_data.get('bullish_news') or [])[:2]:
+                        summary_points.append(f"Bullish news: {item['title']} — {item.get('reason', '')}")
+                    for item in (sentiment_data.get('bearish_news') or [])[:2]:
+                        summary_points.append(f"Bearish news: {item['title']} — {item.get('reason', '')}")
+                elif not sentiment_data.get('news_headlines'):
+                    summary_points.append("News headlines unavailable right now (provider may be down).")
                 
                 if sentiment_data['fear_greed']:
                     fg = sentiment_data['fear_greed']
-                    summary_points.append(f"Market Fear & Greed Index: {fg['value']} ({fg['classification']}).")
+                    summary_points.append(
+                        f"CNN stock-market Fear & Greed Index: {fg['value']} ({fg['classification']})."
+                    )
                 
                 # Overall sentiment conclusion
                 overall = sentiment_data['overall_sentiment']

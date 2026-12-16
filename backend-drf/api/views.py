@@ -19,8 +19,11 @@ from .sentiment import get_sentiment_summary
 
 EST = ZoneInfo('America/New_York')
 
-# Configure yfinance cache to a writable location
-cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.yf_cache')
+# Configure yfinance cache to a writable location (avoid stale SQLite locks)
+cache_dir = os.path.join(
+    os.environ.get('TMPDIR', '/tmp'),
+    f'yf_cache_{os.getpid()}',
+)
 os.makedirs(cache_dir, exist_ok=True)
 yf.set_tz_cache_location(cache_dir)
 

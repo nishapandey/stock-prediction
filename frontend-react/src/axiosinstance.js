@@ -39,7 +39,8 @@ axiosInstance.interceptors.response.use(
             
             try {
                 // Use plain axios to avoid triggering interceptors on refresh
-                const response = await axios.post(`${API_URL}/token/refresh/`, {
+                const base = API_URL.endsWith('/') ? API_URL : `${API_URL}/`;
+                const response = await axios.post(`${base}token/refresh/`, {
                     refresh: refreshToken
                 });
                 

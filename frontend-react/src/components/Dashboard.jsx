@@ -88,7 +88,7 @@ return (
                   onChange={(e) => setTicker(e.target.value)} required
                   />
                   <small>{error && <div className='text-danger'>{error}</div>}</small>
-                  <button type='submit' className='btn btn-info mt-3'>
+                  <button type='submit' className='btn btn-info mt-3 d-block mx-auto'>
                       {loading ? <span><FontAwesomeIcon icon={faSpinner} spin /> Please wait...</span>: 'See Prediction'}
                   </button>
               </form>

@@ -7,9 +7,13 @@ This module provides sentiment analysis from multiple sources:
 3. News Sentiment - Using VADER sentiment analysis on stock news
 """
 
+import time
 import numpy as np
 import requests
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+EST = ZoneInfo('America/New_York')
 
 
 def calculate_rsi(prices, period=14):
@@ -68,7 +72,7 @@ BEARISH_KEYWORDS = (
 
 
 def _extract_article_fields(article):
-    """Support both legacy and newer yfinance news shapes."""
+    """Support both legacy and newer yfinance / Yahoo search news shapes."""
     content = article.get('content') if isinstance(article.get('content'), dict) else {}
     title = (
         article.get('title')
@@ -92,7 +96,28 @@ def _extract_article_fields(article):
         or (content.get('canonicalUrl') or {}).get('url')
         or ''
     )
-    return title, summary, publisher, link
+    published_ts = (
+        article.get('providerPublishTime')
+        or content.get('providerPublishTime')
+        or content.get('pubDate')
+        or content.get('displayTime')
+        or None
+    )
+    published_at = ''
+    if published_ts is not None:
+        try:
+            if isinstance(published_ts, str) and not published_ts.isdigit():
+                dt = datetime.fromisoformat(published_ts.replace('Z', '+00:00'))
+            else:
+                ts = float(published_ts)
+                # Yahoo sometimes returns ms
+                if ts > 1e12:
+                    ts = ts / 1000.0
+                dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+            published_at = dt.astimezone(EST).strftime('%b %d, %Y %I:%M %p ET')
+        except Exception:
+            published_at = ''
+    return title, summary, publisher, link, published_at, published_ts
 
 
 def _headline_reason(title, compound, label):
@@ -114,42 +139,110 @@ def _headline_reason(title, compound, label):
     return f"Mostly neutral tone; score {compound:+.2f}"
 
 
-def _fetch_ticker_news(ticker, count=10):
+def _yahoo_search_news(query, count=20):
+    """Hit Yahoo search directly with a cache-busting timestamp on every call."""
+    url = 'https://query2.finance.yahoo.com/v1/finance/search'
+    headers = {
+        'User-Agent': (
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+            'AppleWebKit/537.36 (KHTML, like Gecko) '
+            'Chrome/124.0.0.0 Safari/537.36'
+        ),
+        'Accept': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+    }
+    params = {
+        'q': query,
+        'quotesCount': 0,
+        'newsCount': count,
+        'listsCount': 0,
+        '_': int(time.time() * 1000),  # force a fresh request each click
+    }
+    response = requests.get(url, params=params, headers=headers, timeout=8)
+    response.raise_for_status()
+    return response.json().get('news') or []
+
+
+def _article_relevance(article, ticker):
+    """Higher score = more relevant to this ticker."""
+    ticker = ticker.upper()
+    related = [t.upper() for t in (article.get('relatedTickers') or [])]
+    title = (article.get('title') or '').upper()
+    score = 0
+    if ticker in related:
+        score += 3
+    if ticker in title.split() or f'({ticker})' in title or f' {ticker} ' in f' {title} ':
+        score += 2
+    return score
+
+
+def _fetch_ticker_news(ticker, count=15):
     """
-    Fetch news for a ticker. Yahoo's Ticker.news endpoint is often down/empty,
-    so fall back to yfinance Search which still returns articles.
+    Always fetch fresh news for the ticker on each prediction click.
+    Uses Yahoo's search API (Ticker.news is often down) with cache busting,
+    merges a couple of queries, dedupes, and sorts newest-first.
     """
     import yfinance as yf
 
-    news = []
-    try:
-        news = yf.Ticker(ticker).get_news(count=count) or []
-    except Exception:
-        news = []
+    collected = []
 
-    if news:
-        return news
+    # 1) Prefer live Yahoo search (refreshed every request)
+    for query in (ticker, f'{ticker} stock'):
+        try:
+            collected.extend(_yahoo_search_news(query, count=count))
+        except Exception:
+            pass
 
-    try:
-        search = yf.Search(ticker, news_count=count)
-        results = search.news or []
-        # Prefer articles that tag this ticker when relatedTickers is present
-        tagged = [
-            item for item in results
-            if ticker.upper() in [t.upper() for t in (item.get('relatedTickers') or [])]
-        ]
-        return tagged or results
-    except Exception:
-        return []
+    # 2) Optional yfinance fallbacks if search returned nothing
+    if not collected:
+        try:
+            collected.extend(yf.Ticker(ticker).get_news(count=count) or [])
+        except Exception:
+            pass
+    if not collected:
+        try:
+            collected.extend(yf.Search(ticker, news_count=count).news or [])
+        except Exception:
+            pass
+
+    # Deduplicate by uuid / link / title
+    seen = set()
+    unique = []
+    for article in collected:
+        key = (
+            article.get('uuid')
+            or article.get('id')
+            or article.get('link')
+            or (article.get('title') or '').strip().lower()
+        )
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        unique.append(article)
+
+    # Prefer ticker-tagged / titled articles, then newest
+    def sort_key(article):
+        pub = article.get('providerPublishTime') or 0
+        try:
+            pub = float(pub)
+        except (TypeError, ValueError):
+            pub = 0
+        return (_article_relevance(article, ticker), pub)
+
+    unique.sort(key=sort_key, reverse=True)
+
+    relevant = [a for a in unique if _article_relevance(a, ticker) > 0]
+    return (relevant or unique)[:count]
 
 
 def get_news_sentiment(ticker):
     """
-    Get news sentiment using yfinance news data.
+    Get fresh news sentiment for a ticker on every call.
     Returns average sentiment score and per-headline details with reasons.
     """
     try:
-        news = _fetch_ticker_news(ticker, count=10)
+        news = _fetch_ticker_news(ticker, count=15)
         if not news:
             return None, []
 
@@ -158,13 +251,14 @@ def get_news_sentiment(ticker):
             analyzer = SentimentIntensityAnalyzer()
         except ImportError:
             headlines = []
-            for article in news[:5]:
-                title, _, publisher, link = _extract_article_fields(article)
+            for article in news[:8]:
+                title, _, publisher, link, published_at, _ = _extract_article_fields(article)
                 if title:
                     headlines.append({
                         'title': title,
                         'publisher': publisher,
                         'link': link,
+                        'published_at': published_at,
                         'sentiment': 'unknown',
                         'score': 0,
                         'reason': 'Sentiment analyzer unavailable',
@@ -174,8 +268,8 @@ def get_news_sentiment(ticker):
         sentiments = []
         headlines = []
 
-        for article in news[:10]:
-            title, summary, publisher, link = _extract_article_fields(article)
+        for article in news[:15]:
+            title, summary, publisher, link, published_at, _ = _extract_article_fields(article)
             if not title:
                 continue
 
@@ -192,6 +286,7 @@ def get_news_sentiment(ticker):
                 'title': title,
                 'publisher': publisher,
                 'link': link,
+                'published_at': published_at,
                 'sentiment': label,
                 'score': round(compound, 3),
                 'reason': _headline_reason(title, compound, label),
@@ -200,9 +295,12 @@ def get_news_sentiment(ticker):
         if not sentiments:
             return None, []
 
+        # Keep newest order from fetch; bullish/bearish slices preserve that order
         return round(float(np.mean(sentiments)), 3), headlines
 
-    except Exception:
+    except Exception as exc:
+        # Keep prediction working even if news refresh fails
+        print(f"[sentiment] news refresh failed for {ticker}: {type(exc).__name__}: {exc}")
         return None, []
 
 

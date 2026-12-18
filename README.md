@@ -6,7 +6,7 @@ A full-stack web application that predicts tomorrow's stock price using deep lea
 
 This application combines an **LSTM neural network** trained on 10 years of historical data with **market sentiment signals** to generate more informed stock price predictions. Rather than relying solely on historical patterns, the system adjusts predictions based on current market conditions.
 
-Predictions show **EST dates** for both the latest close and the forecast day, and explain **which news headlines** are driving bullish or bearish sentiment.
+Predictions show **EST dates** for both the latest close and the forecast day, and explain **which news headlines** are driving bullish or bearish sentiment. News is **refreshed on every “See Prediction” click** (newest first, with publish times).
 
 ## Screenshot
 
@@ -18,7 +18,7 @@ Dashboard output for **AMD** (sentiment-adjusted LSTM prediction, news drivers, 
 
 - **LSTM-Based Predictions** — Uses the previous 100 days of prices to predict the next day's closing price
 - **Sentiment-Adjusted Forecasts** — Integrates RSI, trading volume, news sentiment (VADER), and CNN stock Fear & Greed
-- **News Drivers** — Separates bullish vs bearish headlines with short explanations of why each scored that way
+- **Live News Drivers** — On each prediction click, fetches fresh Yahoo headlines (cache-busted), ranks ticker-relevant stories newest-first, and splits bullish vs bearish with short “why” reasons and publish times (ET)
 - **EST Dating** — Shows last-close and prediction dates in US Eastern time
 - **Interactive Dashboard** — Price history, 100/200 DMA, prediction charts, and evaluation metrics
 - **User Authentication** — JWT login with automatic token refresh
@@ -32,7 +32,8 @@ Dashboard output for **AMD** (sentiment-adjusted LSTM prediction, news drivers, 
 | **Backend** | Django REST Framework, SimpleJWT | REST API, JWT auth, prediction endpoint |
 | **ML** | Keras / TensorFlow, scikit-learn | Load LSTM model; scale features; evaluate |
 | **Data** | pandas, NumPy, yfinance | Fetch & prepare OHLCV history |
-| **Sentiment** | VADER, CNN Fear & Greed API | Score headlines; market-wide fear/greed |
+| **News** | Yahoo Finance Search API | Fresh headlines each click (Search fallback when Ticker.news is down) |
+| **Sentiment** | VADER, CNN Fear & Greed API | Score headlines; US stock-market fear/greed |
 | **Charts** | Matplotlib | Generate base64 plot images for the UI |
 
 ## Architecture
@@ -58,7 +59,8 @@ flowchart TB
   end
 
   subgraph External["External data"]
-    YF[yfinance / Yahoo Search]
+    YF[yfinance price history]
+    YN[Yahoo Search news API]
     CNN[CNN Fear & Greed API]
   end
 
@@ -71,7 +73,7 @@ flowchart TB
   AX -->|JSON + Bearer token| AUTH
   AX -->|POST ticker| API
   VIEW --> YF
-  SENT --> YF
+  SENT --> YN
   SENT --> CNN
   VIEW --> SK
   VIEW --> KERAS
@@ -100,8 +102,8 @@ sequenceDiagram
   DRF->>LSTM: 100-day sequences → next-day price
   LSTM-->>DRF: base_prediction
   DRF->>Sent: RSI, volume, news, CNN F&G
-  Sent->>YF: news (Search fallback if needed)
-  Sent-->>DRF: bullish/bearish headlines + score
+  Sent->>Sent: Fresh Yahoo Search news (cache-bust each click)
+  Sent-->>DRF: newest bullish/bearish headlines + scores + publish times
   DRF->>DRF: Adjust prediction if LSTM vs sentiment conflict
   DRF-->>React: price, dates (EST), plots, summary, news
   React-->>User: Dashboard output
@@ -127,7 +129,7 @@ flowchart LR
   subgraph Sentiment
     S1[RSI from closes] --> S5[overall score]
     S2[Volume ratio] --> S5
-    S3[VADER on headlines] --> S5
+    S3[Fresh Yahoo news + VADER] --> S5
     S4[CNN Fear & Greed] --> S5
     S5 --> S6[adjust LSTM if conflict]
   end
@@ -135,7 +137,7 @@ flowchart LR
   subgraph Present
     U1[Matplotlib → base64 PNGs]
     U2[EST today / tomorrow dates]
-    U3[Bullish / bearish news panels]
+    U3[Bullish / bearish news + publish times]
     U4[MAPE / direction / skill metrics]
   end
 
@@ -150,8 +152,8 @@ flowchart LR
 
 1. **Data collection** — Fetches up to 10 years of historical stock data via yfinance  
 2. **LSTM prediction** — Model uses 100-day sequences to predict next-day close  
-3. **Sentiment analysis** — RSI, volume, Yahoo/Search news (VADER), CNN stock Fear & Greed  
-4. **News drivers** — Headlines split into bullish vs bearish with short “why” reasons  
+3. **Sentiment analysis** — RSI, volume, CNN stock Fear & Greed, and **fresh** Yahoo Search news scored with VADER  
+4. **News drivers** — Each click re-fetches headlines (cache-busted), sorts newest first, and splits bullish vs bearish with “why” reasons and publish times (ET)  
 5. **Conflict resolution** — When LSTM and sentiment disagree (or the move is large), the forecast is adjusted conservatively  
 6. **Evaluation** — Walk-forward metrics vs a naive baseline (yesterday’s price)  
 7. **Presentation** — Charts, EST dates, and a written “Why this prediction?” summary

@@ -216,7 +216,7 @@ return (
                           
                           {/* News drivers: what is causing bullish / bearish sentiment */}
                           <div className="mt-3 pt-3 border-top border-secondary">
-                              <h6 className="mb-3">What's in the news
+                              <h6 className="mb-1">What's in the news
                                   {sentiment.news_sentiment !== null && sentiment.news_sentiment !== undefined && (
                                       <span className={`ms-2 badge ${
                                           sentiment.news_sentiment > 0.1 ? 'bg-success' :
@@ -226,6 +226,9 @@ return (
                                       </span>
                                   )}
                               </h6>
+                              <p className="small text-muted mb-3">
+                                  Refreshed on each prediction click · newest headlines first
+                              </p>
                               {(!sentiment.bullish_news?.length && !sentiment.bearish_news?.length && !sentiment.news_headlines?.length) ? (
                                   <p className="small text-muted mb-0">
                                       No news headlines available right now (Yahoo Finance may be down). Technical signals above still apply.
@@ -248,7 +251,9 @@ return (
                                                               ) : news.title}
                                                           </div>
                                                           <div className="text-light opacity-75">{news.reason}</div>
-                                                          {news.publisher && <div className="text-muted">{news.publisher}</div>}
+                                                          <div className="text-muted">
+                                                              {[news.publisher, news.published_at].filter(Boolean).join(' · ')}
+                                                          </div>
                                                       </li>
                                                   ))}
                                               </ul>
@@ -270,7 +275,9 @@ return (
                                                               ) : news.title}
                                                           </div>
                                                           <div className="text-light opacity-75">{news.reason}</div>
-                                                          {news.publisher && <div className="text-muted">{news.publisher}</div>}
+                                                          <div className="text-muted">
+                                                              {[news.publisher, news.published_at].filter(Boolean).join(' · ')}
+                                                          </div>
                                                       </li>
                                                   ))}
                                               </ul>
